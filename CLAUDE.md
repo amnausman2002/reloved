@@ -2,6 +2,7 @@
 
 Mobile-first web app for buying and selling preloved women's clothing in Pakistan.
 Built by two product designers, Amna and Bismah, in five weeks. Soft launch in week 3.
+**Since December, Amna owns the whole project; Bismah is no longer on it** (see Ownership).
 This repo builds and deploys against the Firebase project **`reloved-pk`** (since 21 October).
 An earlier copy lives on `reloved-app-2026` and is left untouched.
 
@@ -161,14 +162,19 @@ her own profile instead).
 - For anything bigger than a small edit, propose a plan first and wait for us to say go.
 - If a request contradicts the PRD or the anti-goals below, say so instead of building it.
 - Never commit secrets. Keys live in environment variables, listed without values in `.env.example`.
-- Do not change files outside the current person's area without saying so first (see Ownership).
+- When a change touches what used to be a shared area (see Ownership), say so in plain language.
 - When something breaks, explain the error in plain language before changing any code.
 
 ## Ownership
 
-- **Amna, seller side and admin:** sell flow, photo to listing, photo quality check, seller's own listings, admin queue, reports, approval copilot, catalogue-photo detection
-- **Bismah, buyer side:** homepage, browse, filters, natural-language search, item detail, WhatsApp contact, seller public profile
-- **Shared (ask before changing, and note it in the daily handoff):** design tokens, `components/ui/`, the data model, Firestore security rules, `lib/ai/client.ts` and `lib/ai/schemas.ts`, `lib/constants.ts`
+**Amna owns everything, as of December 2026.** Bismah built the buyer side, the waitlist and the
+design system, and is no longer on the project. Wherever this file or the PRD says "flagged for
+Bismah", "needs Bismah's agreement" or "Bismah to confirm", the decision is now Amna's.
+
+These used to be shared and are still the files where a mistake reaches everyone, so say when a
+change touches them: design tokens, `design-system.md`, `components.html`, `components/ui/`,
+the data model, Firestore and Storage security rules, `next.config.mjs`, `lib/ai/client.ts`,
+`lib/ai/schemas.ts`, `lib/constants.ts`.
 
 ---
 
@@ -256,14 +262,15 @@ If a Gemini call fails or is slow, the flow carries on without it. AI failure ne
 
 **Current status of the AI routes (temporary):**
 - `/api/ai/prefill`, `/api/ai/photo-quality` and `/api/ai/group` still have **no sign-in check and no App Check** (milestone M6 in `docs/seller-flow-research.md`). Since 17 Oct they sit behind `lib/ai/rateLimit.ts`, a spending brake held in each server's memory: a limit per visitor and a daily total per server, with `apphosting.yaml` capping the servers at 2. Going over looks to her exactly like the AI being unavailable. It is a brake, not a lock: it resets when a server restarts.
+- **Since 21 Dec the visitor is App Hosting's `x-fah-client-ip` header**, not the first `x-forwarded-for` entry, which a visitor can write herself. The header is undocumented by Google (Firebase support confirmed it to Arcjet). If it is missing the brake falls back to `x-forwarded-for` and logs `rateLimit: no x-fah-client-ip header` once: anything in that log means the brake is spoofable again.
 - `/api/ai/duplicate` needs her ID token. `/api/admin/review` and `/api/admin/moderate` need an admin's token and `is_admin`, and answer 404 to anyone else.
-- `/api/auth/email-exists` tells anyone whether an email has an account, deliberately, and is **not rate limited**. Same M6 work.
-- Budget alerts are not set up. Do not point real traffic at the site until M6 is done.
+- `/api/auth/email-exists` tells anyone whether an email has an account, deliberately. **Since 21 Dec it is rate limited** (`allowEmailCheck`, 20 per visitor per 10 minutes); over the limit it answers "no account". App Check is still M6 work.
+- Budget alerts are not set up. **Set one in Google Cloud Billing before pointing real traffic at the site.** App Check (M6) is still the real lock.
 - Photos go inline to the AI routes, and straight from the browser to Cloud Storage at submit.
 - Later milestone: log each AI read (what the AI suggested, what the seller finally submitted) so we can measure accuracy. Ask before creating that collection. The JSON log lines from `resilient.ts` say how each call went, not what it answered.
 - Accuracy testing: `eval/items.csv` does not exist yet. Once it does, re-run `scripts/try-prefill.ts` after every prompt change.
 
-## What is actually built (as of 23 October 2026)
+## What is actually built (as of 21 December 2026)
 
 Read this section newest first. Each dated block was written when that work landed, and a newer
 block wins where two disagree. The sections above it describe the plan and the rules; this section
@@ -272,16 +279,54 @@ is the code. Do not assume a file exists because it is described somewhere else 
 ### Still not built, as of 23 October
 
 - Natural-language search (AI feature 3). Browse has a keyword box only
-- Reports: the item page has the report sheet, but submitting it does nothing (`TODO` in `app/item/[id]/page.tsx`). No `/api/reports`, no auto-hide on two reports, no Reports tab in admin
+- Reports: the item page has the report sheet, but submitting it does nothing (`TODO` in `app/item/[id]/ItemClient.tsx`). No `/api/reports`, no auto-hide on two reports, no Reports tab in admin
 - Admin listing lookup
 - Any email to anyone: rejections, approvals, report outcomes. The Trigger Email extension is not installed
 - Email verification (`email_verified_at` is never set) and password reset
 - Saving the edit-profile form. It validates, then goes back to the profile without writing
 - Listing expiry: `expires_at` is set at submit and nothing acts on it. Relisting
-- Editing a submitted listing ("Make changes" on a rejected one links to the item page)
 - Saving `Photo.quality_flags` (always `null`) and saving the admin AI notes
 - App Check, per-user AI limits, budget alerts (M6)
 - The colour list, `city_other`, `eval/items.csv`
+- Thumbnails for browse cards (the review's P4 suggests the Resize Images extension: a new service, so ask)
+- Drawing the seller profile on the server, like browse and item (see 21 Dec block)
+
+### Added 21 December: security and performance review
+
+A developer's review (`SECURITY-PERFORMANCE-REVIEW.md`, not in the repo) found nine security and
+five performance problems. Fixed on branch `security-performance`:
+
+- **Editing a listing exists** (merged before this review, PR #1, undocumented until now):
+  `/sell/[id]/edit`, `app/sell/EditFlow.tsx`, `POST /api/listings/[id]/update`. Live: add photos,
+  lower the price, change the description. Rejected: full edit, back to pending
+- **Photo URLs are checked** (`lib/storageUrl.ts`). Submit and edit accept only download URLs for
+  `listings/<her uid>/` in our bucket. The duplicate check and admin AI notes fetch only our Storage
+  URLs, with `redirect: "error"`. Before this a seller could make our server fetch any address
+  (server-side request forgery) or swap a photo after approval
+- **A changed number is an unchecked number.** `firestore.rules`: a seller cannot change a phone
+  we have checked, user documents may hold only the known fields, and `email_verified_at` must be
+  null at sign-up. `upsertSellerProfile` clears `phone_verified_at` when a submit brings a new number.
+  **Not tested in the emulator** (needs Java): check in the Rules Playground after deploying
+- **Rate limits**: see the AI routes status above
+- **The admin queue uses an httpOnly session cookie** (`/api/admin/session`, `ADMIN_SESSION_COOKIE`,
+  `adminAuth().createSessionCookie`, 8 hours). The queue's buttons get a fresh ID token from Firebase
+  (`app/admin/adminToken.ts`) instead of reading `reloved_admin_token`, which no longer exists
+- **Security headers** in `next.config.mjs`. The Content-Security-Policy is **report-only**: watch the
+  browser console on every screen, then rename the header to enforce it
+- **Browse and item are server components** that hand the old client pages (`BrowseClient.tsx`,
+  `ItemClient.tsx`) their first data, cached 60 seconds, refreshed in the browser behind it. Live
+  listings only: a seller's pending listing still loads in the browser with her token. The item
+  page has `generateMetadata`, so a shared link previews in WhatsApp
+- **Photo reads are batched** (`lib/data/photos.ts`, 30 listings per query), not one per listing.
+  The review's alternative, copying the cover onto the listing, is a data model change
+- **Uploads set `Cache-Control: public, max-age=31536000, immutable`.** `minInstances` is now 1
+  (one idle server, around the clock, costs money; 0 to undo)
+- **Homepage about 50 MB lighter**: the 1 MB sell demo from the waitlist branch, images resized
+  and opaque PNGs made JPEG, unused sample listing photos removed
+
+Not code, still to do in the console: a budget alert; restricting the `reloved-pk` web key to our
+domains; the "old key" in git history is `reloved-app-2026`'s live key, so delete it there if that
+project is finished.
 
 ### Added 26 October: the Sell chooser
 
@@ -327,7 +372,7 @@ for either sheet: flagged for Bismah. There is still no password reset anywhere.
 - **Bulk listing ("Many items"),** `app/sell/bulk/`. Up to 30 photos, prepared three at a time, grouped into items by Call 3 (`lib/ai/group.ts`, thumbnails at low resolution, camera filenames and time gaps given as text). If grouping fails or she gives up waiting, "Sort them myself" splits by time on the phone (`lib/ai/groupRules.ts`). Each card is then read by Calls 1 and 2, three cards at a time, one automatic retry per card. She can move, merge, split and delete cards, edits a card in the single-item form, and submits them all with one account step. The first listing goes alone because it creates her account. Every listing goes through the same `submitListing` as a single item
 - **Seller checks on the details step** (17 Oct): the catalogue-photo sheet (from Call 2's `looks_like_catalogue`) and the duplicate sheet (Call 5, signed-in sellers only, against her own live and pending listings). Both advisory, each with a way to carry on
 - **Admin AI notes** (17 Oct), `app/admin/AiNotes.tsx` and Call 4: what the photos show, brand consistency (never flags `unknown`), price against the original, flaws she did not mention, and a catalogue flag. Notes only, never stored
-- **App Hosting ready** (17 Oct): `apphosting.yaml` (min 0, max 2 servers, 1 GiB), `firebase.json` pointed at backend `reloved`, and the spending brake above
+- **App Hosting ready** (17 Oct): `apphosting.yaml` (min 0, max 2 servers, 1 GiB; min 1 since 21 Dec), `firebase.json` pointed at backend `reloved`, and the spending brake above
 - **Hedged, tiered Gemini calls** (18 Oct), `lib/ai/resilient.ts`, after real 504s left sellers with empty forms. The 504 open question below is answered by this
 - **Homepage** (18 Oct): brand grid, buy/sell toggle, a working search into browse, and a sell section built around a demo video
 
