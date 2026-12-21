@@ -13,6 +13,7 @@ import { getAi, GEMINI_MODEL } from "@/lib/ai/client";
 import { errorLabel, logAi } from "@/lib/ai/resilient";
 import { duplicateCheckSchema, duplicateCheckZodSchema } from "@/lib/ai/schemas";
 import { ALLOWED_MIME_TYPES, plainErrorMessage, toImageParts, type ImagePart } from "@/lib/ai/images";
+import { isListingPhotoUrl } from "@/lib/storageUrl";
 
 /** Her newest listings compared against. More means a longer, dearer call
  *  for a seller who is unlikely to relist something from months ago. */
@@ -39,8 +40,11 @@ export type DuplicateResult =
   | { ok: false; error: string };
 
 async function fetchCover(url: string): Promise<ImagePart | null> {
+  // Only ever fetch our own Storage, and never follow a redirect somewhere
+  // else: the URL came from a seller (see lib/storageUrl.ts).
+  if (!isListingPhotoUrl(url)) return null;
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+    const response = await fetch(url, { signal: AbortSignal.timeout(8_000), redirect: "error" });
     if (!response.ok) return null;
     const mimeType = (response.headers.get("content-type") ?? "").split(";")[0].trim();
     if (!ALLOWED_MIME_TYPES.includes(mimeType)) return null;

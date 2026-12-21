@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { userFromIdToken } from "@/lib/firebase/admin";
+import { isOwnListingPhotoUrl } from "@/lib/storageUrl";
 import { updateListingAs } from "@/lib/data/listing";
 import {
   BRANDS,
@@ -112,6 +113,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return NextResponse.json(
       { ok: false, error: "Your sign-in has expired. Sign in and try again." },
       { status: 401 },
+    );
+  }
+
+  // Same rule as submit: photos only from her own Storage folder.
+  const sentPhotos = patch.kind === "live" ? patch.appendedPhotos : patch.photos;
+  if (!sentPhotos.every((photo) => isOwnListingPhotoUrl(photo.url, user.uid))) {
+    console.warn("update listing rejected: photo url outside her storage folder");
+    return NextResponse.json(
+      { ok: false, error: "Some details were missing or did not look right." },
+      { status: 400 },
     );
   }
 

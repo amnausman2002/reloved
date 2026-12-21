@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { userFromIdToken } from "@/lib/firebase/admin";
+import { isOwnListingPhotoUrl } from "@/lib/storageUrl";
 import { submitListing, upsertSellerProfile } from "@/lib/data/listings";
 import {
   BRANDS,
@@ -106,6 +107,17 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { ok: false, error: "Your sign-in has expired. Sign in and try again." },
       { status: 401 },
+    );
+  }
+
+  // Every photo must be one she uploaded to our own Storage, under her own
+  // folder. Anything else would be fetched by our server later and shown to
+  // buyers straight from wherever it lives (lib/storageUrl.ts).
+  if (!photos.every((photo) => isOwnListingPhotoUrl(photo.url, user.uid))) {
+    console.warn("submit listing rejected: photo url outside her storage folder");
+    return NextResponse.json(
+      { ok: false, error: "Some details were missing or did not look right." },
+      { status: 400 },
     );
   }
 

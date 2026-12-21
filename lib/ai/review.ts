@@ -21,6 +21,7 @@ import { getAi, GEMINI_MODEL } from "@/lib/ai/client";
 import { errorLabel, logAi } from "@/lib/ai/resilient";
 import { listingReviewSchema, listingReviewZodSchema, type ListingReview } from "@/lib/ai/schemas";
 import { ALLOWED_MIME_TYPES, MAX_PHOTOS, plainErrorMessage, type ImagePart } from "@/lib/ai/images";
+import { isListingPhotoUrl } from "@/lib/storageUrl";
 import { BRANDS, CONDITIONS, brandLabel, categoryLabel } from "@/lib/constants";
 
 const REVIEW_TIMEOUT_MS = 25_000;
@@ -76,8 +77,14 @@ export type ReviewResult =
 async function fetchPhotos(urls: string[]): Promise<ImagePart[]> {
   const parts = await Promise.all(
     urls.slice(0, MAX_PHOTOS).map(async (url) => {
+      // Only ever fetch our own Storage, and never follow a redirect somewhere
+      // else: the URL came from a seller (see lib/storageUrl.ts).
+      if (!isListingPhotoUrl(url)) return null;
       try {
-        const response = await fetch(url, { signal: AbortSignal.timeout(PHOTO_FETCH_TIMEOUT_MS) });
+        const response = await fetch(url, {
+          signal: AbortSignal.timeout(PHOTO_FETCH_TIMEOUT_MS),
+          redirect: "error",
+        });
         if (!response.ok) return null;
         const mimeType = (response.headers.get("content-type") ?? "").split(";")[0].trim();
         if (!ALLOWED_MIME_TYPES.includes(mimeType)) return null;
