@@ -1,8 +1,6 @@
 // Everything about the waitlist page that is ours to change without touching
 // a component: our WhatsApp number, the prefilled messages, the footer links.
 
-import { isWaitlistHost } from "./domain";
-
 /** Our WhatsApp, E.164, behind the footer's WhatsApp link. */
 export const WAITLIST_WHATSAPP_NUMBER = "+923094505552";
 
@@ -24,10 +22,10 @@ export function whatsappLink(message: string, number?: string): string {
   return `https://api.whatsapp.com/send?${params}`;
 }
 
-/** The link a friend receives, on whatever domain this page is open on. On
- *  shop-reloved.com the waitlist is the home page, so the link is just the
- *  domain. */
+/** The link a friend receives, on whatever domain this page is open on.
+ *
+ *  CHANGED 21 Dec: always /waitlist. Until then the waitlist was the home page
+ *  of shop-reloved.com and the link was just the domain; now the app is. */
 export function shareUrl(): string {
-  const path = isWaitlistHost(window.location.hostname) ? "/" : "/waitlist";
-  return `${window.location.origin}${path}?utm_source=share`;
+  return `${window.location.origin}/waitlist?utm_source=share`;
 }

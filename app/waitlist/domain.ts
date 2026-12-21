@@ -1,6 +1,5 @@
-// The waitlist's own domain. On it, the site is the waitlist and nothing else
-// (see proxy.ts at the project root); everywhere else the full app is
-// unchanged.
+// The public domain. It was the waitlist's alone until 21 Dec; now the whole
+// app is served on it and the waitlist is at /waitlist (see proxy.ts).
 
 export const WAITLIST_DOMAIN = "www.shop-reloved.com";
 
