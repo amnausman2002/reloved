@@ -81,6 +81,13 @@ export async function upsertSellerProfile(input: SellerProfileInput): Promise<vo
   if (input.display_name) profile.display_name = input.display_name;
   if (input.phone) profile.phone = input.phone;
 
+  // A new number is an unchecked number. phone_verified_at means "one of us
+  // saw a real WhatsApp account answer on THIS number", so it comes off when
+  // the number changes, and the Accounts tab lists her again.
+  if (existing.exists && input.phone && existing.get("phone") !== input.phone) {
+    profile.phone_verified_at = null;
+  }
+
   if (!existing.exists) {
     profile.created_at = FieldValue.serverTimestamp();
     profile.is_admin = false;

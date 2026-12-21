@@ -45,6 +45,26 @@ service cloud.firestore {
         .hasAny(['is_admin', 'phone_verified_at', 'email_verified_at']);
     }
 
+    // Every field a user document may hold. Without this a user could write
+    // any extra field she liked onto her own document, and anything the server
+    // later trusted by name would be hers to set.
+    function onlyUserFields() {
+      return request.resource.data.keys().hasOnly([
+        'email', 'display_name', 'phone', 'city', 'bio', 'avatar_url',
+        'is_admin', 'email_verified_at', 'phone_verified_at', 'created_at'
+      ]);
+    }
+
+    // A checked number stays checked only while it is the same number. She
+    // may change an unchecked number from the browser; a checked one changes
+    // only through the server (upsertSellerProfile), which clears
+    // phone_verified_at when it does. Otherwise she could get one number
+    // checked, swap in another, and buyers would be handed the new one.
+    function phoneUnchangedOrUnverified() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['phone'])
+        || resource.data.get('phone_verified_at', null) == null;
+    }
+
     match /users/{userId} {
       // She reads her own record, and we read anyone's. Nobody else reads
       // anything.
@@ -65,10 +85,16 @@ service cloud.firestore {
       // She creates her own record at sign-up, and can never grant herself
       // admin or mark her own phone verified.
       allow create: if isSelf(userId)
+        && onlyUserFields()
         && request.resource.data.is_admin == false
-        && request.resource.data.phone_verified_at == null;
+        && request.resource.data.phone_verified_at == null
+        && request.resource.data.get('email_verified_at', null) == null;
 
-      allow update: if (isSelf(userId) && noPrivilegedFields()) || isAdmin();
+      allow update: if (isSelf(userId)
+          && onlyUserFields()
+          && noPrivilegedFields()
+          && phoneUnchangedOrUnverified())
+        || isAdmin();
 
       // Nobody deletes a user from the browser. Deleting one would orphan her
       // listings and every ContactEvent that counts toward the week 3 metric.
