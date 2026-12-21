@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { upsertWaitlistEntry } from "@/lib/data/waitlist";
 import { EMAIL_PATTERN, INTENTS, nationalDigits, phoneError } from "@/app/waitlist/validation";
+import { visitorOf } from "@/lib/ai/rateLimit";
 import { COUNTRY_CODES, PAKISTAN } from "@/app/waitlist/countries";
 
 // POST /api/waitlist
@@ -60,7 +61,9 @@ const WINDOW_MS = 10 * 60 * 1000;
 const recentByVisitor = new Map<string, number[]>();
 
 function allowSignup(request: Request): boolean {
-  const visitor = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  // App Hosting's own client address, not a header the visitor writes (see
+  // visitorOf in lib/ai/rateLimit.ts).
+  const visitor = visitorOf(request);
   const now = Date.now();
   const recent = (recentByVisitor.get(visitor) ?? []).filter((time) => now - time < WINDOW_MS);
   if (recent.length >= SIGNUPS_PER_WINDOW) {
