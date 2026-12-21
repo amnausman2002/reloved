@@ -185,7 +185,12 @@ export async function uploadMyListingPhoto(file: File): Promise<string | null> {
     const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
     const name = `${Date.now()}-${Math.round(Math.random() * 1e6)}.${extension}`;
     const storageRef = ref(firebaseStorage(), `listings/${user.uid}/${name}`);
-    await uploadBytes(storageRef, file, { contentType: file.type });
+    // Every upload gets a fresh name and is never overwritten, so browsers and
+    // Google's CDN may keep it for a year instead of re-downloading it.
+    await uploadBytes(storageRef, file, {
+      contentType: file.type,
+      cacheControl: "public, max-age=31536000, immutable",
+    });
     return await getDownloadURL(storageRef);
   } catch {
     return null;

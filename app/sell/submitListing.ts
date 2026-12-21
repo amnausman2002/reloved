@@ -92,7 +92,12 @@ async function uploadPhoto(uid: string, photo: SellPhoto, index: number): Promis
   const extension = photo.file.type === "image/png" ? "png" : photo.file.type === "image/webp" ? "webp" : "jpg";
   const name = `${Date.now()}-${index}.${extension}`;
   const storageRef = ref(firebaseStorage(), `listings/${uid}/${name}`);
-  await uploadBytes(storageRef, photo.file, { contentType: photo.file.type });
+  // Every upload gets a fresh name and is never overwritten, so browsers and
+  // Google's CDN may keep it for a year instead of re-downloading it.
+  await uploadBytes(storageRef, photo.file, {
+    contentType: photo.file.type,
+    cacheControl: "public, max-age=31536000, immutable",
+  });
   return getDownloadURL(storageRef);
 }
 
