@@ -8,18 +8,18 @@ import ClosingSection from './_components/ClosingSection';
 import styles from './page.module.css';
 
 const BRANDS: { name: string; slug: string; image?: string; logo?: string }[] = [
-  { name: 'Khaadi', slug: 'khaadi', image: '/photos/brands/khaadi.png', logo: '/photos/brands/khaadi-logo.png' },
+  { name: 'Khaadi', slug: 'khaadi', image: '/photos/brands/khaadi.jpg', logo: '/photos/brands/khaadi-logo.png' },
   { name: 'Lama', slug: 'lama', image: '/photos/brands/lama.png', logo: '/photos/brands/lama-logo.png' },
-  { name: 'Outfitters', slug: 'outfitters', image: '/photos/brands/outfitters.png', logo: '/photos/brands/outfitters-logo.png' },
-  { name: 'Sapphire', slug: 'sapphire', image: '/photos/brands/sapphire.png', logo: '/photos/brands/sapphire-logo.png' },
+  { name: 'Outfitters', slug: 'outfitters', image: '/photos/brands/outfitters.jpg', logo: '/photos/brands/outfitters-logo.png' },
+  { name: 'Sapphire', slug: 'sapphire', image: '/photos/brands/sapphire.jpg', logo: '/photos/brands/sapphire-logo.png' },
 ];
 
 const CATEGORIES = [
-  { name: 'Tops', slug: 'top', image: '/photos/categories/tops.png' },
-  { name: 'Bottoms', slug: 'bottoms', image: '/photos/categories/bottoms.png' },
-  { name: 'Dresses', slug: 'dress', image: '/photos/categories/dresses.png' },
-  { name: 'Outerwear', slug: 'jacket', image: '/photos/categories/outerwear.png' },
-  { name: 'Pret', slug: 'pret', image: '/photos/categories/pret.png' },
+  { name: 'Tops', slug: 'top', image: '/photos/categories/tops.jpg' },
+  { name: 'Bottoms', slug: 'bottoms', image: '/photos/categories/bottoms.jpg' },
+  { name: 'Dresses', slug: 'dress', image: '/photos/categories/dresses.jpg' },
+  { name: 'Outerwear', slug: 'jacket', image: '/photos/categories/outerwear.jpg' },
+  { name: 'Pret', slug: 'pret', image: '/photos/categories/pret.jpg' },
 ];
 
 const PRICE_BANDS = [
@@ -71,7 +71,7 @@ export default function HomePage() {
                 >
                   <div className={styles.categoryTileImg}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={cat.image} alt="" className={styles.categoryTilePhoto} />
+                    <img src={cat.image} alt="" className={styles.categoryTilePhoto} loading="lazy" decoding="async" />
                   </div>
                   <span className={styles.categoryTileLabel}>{cat.name}</span>
                 </Link>

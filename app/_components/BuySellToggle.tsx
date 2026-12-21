@@ -122,12 +122,13 @@ export default function BuySellToggle() {
                   No controls, no audio — this is a loop illustration, not a video to watch. */}
               <video
                 className={styles.sellVideo}
-                src="/photos/sell-demo.mp4"
+                src="/photos/sell-demo-small.mp4"
+                poster="/photos/sell-demo-poster.jpg"
                 autoPlay
                 loop
                 muted
                 playsInline
-                preload="auto"
+                preload="metadata"
                 aria-hidden="true"
               />
             </div>

@@ -51,11 +51,11 @@ export default function BrandGrid({ brands }: { brands: Brand[] }) {
             {brand.image ? (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={brand.image} alt="" className={styles.tilePhoto} />
+                <img src={brand.image} alt="" className={styles.tilePhoto} loading="lazy" decoding="async" />
                 <div className={styles.tileOverlay} />
                 {brand.logo && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={brand.logo} alt={brand.name} className={styles.tileLogo} />
+                  <img src={brand.logo} alt={brand.name} className={styles.tileLogo} loading="lazy" decoding="async" />
                 )}
               </>
             ) : (
