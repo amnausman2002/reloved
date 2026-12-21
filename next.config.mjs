@@ -37,6 +37,52 @@ const nextConfig = {
       },
     ],
   },
+
+  // Security headers on every response (security review, finding #7).
+  async headers() {
+    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+  },
 };
+
+// The content policy is REPORT-ONLY for now: the browser logs what it would
+// have blocked in the console and blocks nothing. A wrong guess in an
+// enforced policy breaks sign-in, photo upload or the videos in production,
+// so watch the console on every screen first, then rename the header to
+// "Content-Security-Policy" to enforce it.
+//   - Firebase Auth talks to identitytoolkit / securetoken, Firestore and
+//     Storage to their googleapis hosts; *.googleapis.com covers all of them.
+//   - Photos in the sell flow are blob: URLs; HEIC conversion uses a worker.
+//   - 'unsafe-inline' for scripts and styles because Next injects inline
+//     bootstrapping scripts and React sets inline styles. Tightening that
+//     needs nonces, which turns off static rendering.
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://apis.google.com https://www.googletagmanager.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://firebasestorage.googleapis.com",
+  "media-src 'self' blob:",
+  "font-src 'self'",
+  "connect-src 'self' https://*.googleapis.com https://www.google-analytics.com https://*.google-analytics.com",
+  "worker-src 'self' blob:",
+  "frame-src 'self' https://*.firebaseapp.com",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ");
+
+const SECURITY_HEADERS = [
+  // Nobody may put Reloved in a frame: stops clickjacking the admin buttons.
+  { key: "X-Frame-Options", value: "DENY" },
+  // The browser trusts our Content-Type and never guesses one from the bytes.
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  // HTTPS only, for two years, once a browser has seen us once.
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
+  // Other sites see our domain in Referer, never a listing's full path.
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  // The camera opens through the file picker, which needs none of these.
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
+  { key: "Content-Security-Policy-Report-Only", value: CONTENT_SECURITY_POLICY },
+];
 
 export default nextConfig;
