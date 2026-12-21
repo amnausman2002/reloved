@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { adminAuth } from "@/lib/firebase/admin";
+import { allowEmailCheck } from "@/lib/ai/rateLimit";
 
 // POST /api/auth/email-exists
 //
@@ -18,13 +19,16 @@ import { adminAuth } from "@/lib/firebase/admin";
 // fills in a whole account, then a phone number, then gets told at submit that
 // her email is taken. Revisit if it is ever abused.
 //
-// NOT RATE LIMITED YET. It needs the same App Check and rate limiting as the
-// AI routes before any of this is deployed publicly (seller-flow-research.md,
-// milestone M6). On a laptop it is fine.
+// Rate limited since 21 Dec (lib/ai/rateLimit.ts, allowEmailCheck): 20 checks
+// per visitor per 10 minutes, 3,000 per server per day. Over the limit it
+// answers "no account", the same as a failed lookup, so a seller is never
+// stopped by it. App Check (milestone M6) is still the proper lock.
 
 const bodySchema = z.object({ email: z.string().trim().email().max(200) });
 
 export async function POST(request: Request) {
+  if (!allowEmailCheck(request)) return NextResponse.json({ exists: false });
+
   let parsed;
   try {
     parsed = bodySchema.safeParse(await request.json());
