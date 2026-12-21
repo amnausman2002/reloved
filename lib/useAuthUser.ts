@@ -107,9 +107,14 @@ export function useAuthUser(): { user: AuthUser | null; loading: boolean } {
 export async function signOutUser(): Promise<void> {
   if (!firebaseConfigured()) return;
   await signOut(firebaseAuth());
-  // The admin queue reads its token from here, and leaving it behind would keep
-  // a signed-out browser looking signed in to the server.
-  document.cookie = "reloved_admin_token=; path=/; max-age=0; samesite=strict";
+  // The admin queue's session cookie is httpOnly, so only the server can drop
+  // it. Leaving it behind would keep a signed-out browser signed in to the
+  // queue. Harmless for everyone else: there is no cookie to delete.
+  try {
+    await fetch("/api/admin/session", { method: "DELETE" });
+  } catch {
+    // It expires on its own.
+  }
 }
 
 /** First name only, the way a buyer sees her: "Sara", never "Sara Khan".

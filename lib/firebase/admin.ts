@@ -73,6 +73,24 @@ export async function userFromIdToken(idToken: string | undefined): Promise<{
   }
 }
 
+/** The admin queue's httpOnly session cookie, set by /api/admin/session. */
+export const ADMIN_SESSION_COOKIE = "reloved_admin_session";
+
+/** Who an admin session cookie belongs to, or null. Checks for revocation, so
+ *  revoking her tokens in Firebase signs her out of the queue straight away. */
+export async function userFromSessionCookie(session: string | undefined): Promise<{
+  uid: string;
+  email: string | null;
+} | null> {
+  if (!session) return null;
+  try {
+    const decoded = await adminAuth().verifySessionCookie(session, true);
+    return { uid: decoded.uid, email: decoded.email ?? null };
+  } catch {
+    return null;
+  }
+}
+
 /** Whether this user is one of us.
  *
  *  `is_admin` lives on the User document, not on the auth token, because the

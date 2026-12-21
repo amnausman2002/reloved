@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { isAdmin, userFromIdToken } from "@/lib/firebase/admin";
+import { ADMIN_SESSION_COOKIE, isAdmin, userFromSessionCookie } from "@/lib/firebase/admin";
 import { pendingQueue, recentAccounts } from "@/lib/data/admin";
 import AdminTabs from "./AdminTabs";
 import AdminSignIn from "./AdminSignIn";
@@ -28,11 +28,11 @@ export const metadata = { title: "Queue | Reloved admin" };
 export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
-  // Set by AdminSignIn after Firebase auth succeeds. Reading it here is what
-  // lets the server know who is asking: a server component cannot see the
-  // browser's Firebase session any other way.
-  const token = (await cookies()).get("reloved_admin_token")?.value;
-  const user = await userFromIdToken(token);
+  // Set httpOnly by /api/admin/session after AdminSignIn succeeds. Reading it
+  // here is what lets the server know who is asking: a server component cannot
+  // see the browser's Firebase session any other way.
+  const session = (await cookies()).get(ADMIN_SESSION_COOKIE)?.value;
+  const user = await userFromSessionCookie(session);
 
   if (!user) return <AdminSignIn />;
   if (!(await isAdmin(user.uid))) {

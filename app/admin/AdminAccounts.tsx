@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { cityLabel } from "@/lib/constants";
 import type { AccountItem } from "@/lib/data/admin";
+import { adminIdToken } from "./adminToken";
 
 // The accounts list in the admin area. The second of the two things we check
 // by hand: listings in one tab, the people behind them in this one.
@@ -52,13 +53,8 @@ export default function AdminAccounts({ items }: Props) {
   // under it.
   const [done, setDone] = useState<Record<string, boolean>>({});
 
-  function token(): string | null {
-    const match = document.cookie.match(/(?:^|;\s*)reloved_admin_token=([^;]+)/);
-    return match ? decodeURIComponent(match[1]) : null;
-  }
-
   async function setVerified(account: AccountItem, verified: boolean) {
-    const idToken = token();
+    const idToken = await adminIdToken();
     if (!idToken) {
       setError("Your sign-in has expired. Reload the page and sign in again.");
       return;

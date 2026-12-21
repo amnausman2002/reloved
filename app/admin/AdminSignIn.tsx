@@ -5,19 +5,18 @@ import { signInWithEmailAndPassword } from "firebase/auth";
 import { firebaseAuth } from "@/lib/firebase/client";
 import PrimaryButton from "@/components/ui/PrimaryButton";
 import Input from "@/components/ui/Input";
+import { endAdminSession } from "./adminToken";
 
 // Sign-in for the queue. Only two people ever see this screen.
 //
 // Firebase keeps the session in the browser, but a server component cannot
 // read that, and the queue has to be server-rendered so sellers' phone numbers
 // are never sent to a browser that should not have them. So after signing in
-// we put the ID token in a cookie and reload, and the server reads it there.
+// we hand the ID token to /api/admin/session, which sets an httpOnly session
+// cookie (adminAuth().createSessionCookie) for admins only, and reload.
 //
-// The cookie is session-only and is not httpOnly, because the browser's own
-// Firebase SDK has to be able to refresh it. That is acceptable for a token
-// that expires in an hour and is useless without is_admin on the account, but
-// it is the weakest part of this and worth replacing with a proper session
-// cookie (adminAuth().createSessionCookie) before launch.
+// CHANGED 21 Dec: this used to write the raw ID token into a cookie from
+// here, readable by any script on the page (security review, finding #6).
 
 type Props = {
   /** Set when someone is signed in but cannot review listings, so she is told
@@ -36,7 +35,7 @@ export default function AdminSignIn({ wrongAccount }: Props) {
   // screen for no visible reason.
   useEffect(() => {
     if (wrongAccount) {
-      document.cookie = "reloved_admin_token=; path=/; max-age=0; samesite=strict";
+      void endAdminSession();
     }
   }, [wrongAccount]);
 
@@ -46,10 +45,18 @@ export default function AdminSignIn({ wrongAccount }: Props) {
     setError(null);
     try {
       const credential = await signInWithEmailAndPassword(firebaseAuth(), email.trim(), password);
-      const token = await credential.user.getIdToken();
-      // One hour, matching the token's own lifetime. A stale cookie would just
-      // bounce her back to this screen.
-      document.cookie = `reloved_admin_token=${token}; path=/; max-age=3600; samesite=strict`;
+      const idToken = await credential.user.getIdToken();
+      const response = await fetch("/api/admin/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+      });
+      if (response.status === 404) {
+        setError(`${credential.user.email ?? "That account"} cannot review listings.`);
+        setBusy(false);
+        return;
+      }
+      if (!response.ok) throw new Error("session");
       window.location.reload();
     } catch {
       setError("That email and password did not match.");

@@ -17,6 +17,7 @@ import {
 import type { QueueItem } from "@/lib/data/admin";
 import type { ReviewResult } from "@/lib/ai/review";
 import AiNotes, { type AiNotesState } from "./AiNotes";
+import { adminIdToken } from "./adminToken";
 
 /** Rows read at once. Each read is one Gemini call of about 5 to 13 seconds. */
 const REVIEW_CONCURRENCY = 3;
@@ -80,15 +81,9 @@ export default function AdminQueue({ items }: Props) {
   const queueRef = useRef<string[]>([]);
   const activeRef = useRef(0);
 
-  function token(): string | null {
-    const match = document.cookie.match(/(?:^|; )reloved_admin_token=([^;]*)/);
-    return match ? decodeURIComponent(match[1]) : null;
-  }
-
   const readNotes = useCallback(async (listingId: string) => {
     setAiNotes((current) => ({ ...current, [listingId]: { status: "loading" } }));
-    const match = document.cookie.match(/(?:^|; )reloved_admin_token=([^;]*)/);
-    const idToken = match ? decodeURIComponent(match[1]) : null;
+    const idToken = await adminIdToken();
     let result: ReviewResult | null = null;
     try {
       const response = await fetch("/api/admin/review", {
@@ -128,7 +123,7 @@ export default function AdminQueue({ items }: Props) {
   }, [items, pump]);
 
   async function post(body: Record<string, unknown>): Promise<boolean> {
-    const idToken = token();
+    const idToken = await adminIdToken();
     if (!idToken) {
       setError("Your sign-in expired. Reload the page.");
       return false;
