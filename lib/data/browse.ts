@@ -11,6 +11,7 @@
 import { Timestamp } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "./types";
+import { coverOf, photosByListing } from "./photos";
 import type { Brand, Category, City, ConditionValue, Size } from "@/lib/constants";
 
 /** One card in the grid. The same fields browse already reads off its sample
@@ -51,24 +52,10 @@ export async function liveListings(max = 60): Promise<BrowseListing[]> {
 
   if (snap.empty) return [];
 
-  // One photo query per listing. Fine at this size, and the alternative is
-  // denormalising the cover onto the listing, which is a data model change and
-  // needs the PRD and Bismah.
-  return Promise.all(
-    snap.docs.map(async (doc) => {
+  // Every card's photos in one or two queries, not one per card (photos.ts).
+  const photosOf = await photosByListing(snap.docs.map((doc) => doc.id));
+  return snap.docs.map((doc) => {
       const data = doc.data();
-      const photoSnap = await db
-        .collection(COLLECTIONS.photos)
-        .where("listing_id", "==", doc.id)
-        .get();
-      const photos = photoSnap.docs
-        .map((photo) => ({
-          url: photo.get("url") as string,
-          isCover: photo.get("is_cover") === true,
-          position: (photo.get("position") as number) ?? 0,
-        }))
-        .sort((a, b) => a.position - b.position);
-
       return {
         id: doc.id,
         title: (data.title as string) ?? "",
@@ -79,9 +66,8 @@ export async function liveListings(max = 60): Promise<BrowseListing[]> {
         condition: data.condition as ConditionValue,
         askingPrice: (data.asking_price as number) ?? 0,
         city: data.city as City,
-        coverPhoto: (photos.find((photo) => photo.isCover) ?? photos[0])?.url ?? "",
+        coverPhoto: coverOf(photosOf.get(doc.id)),
         createdAtMs: toMillis(data.created_at),
       } satisfies BrowseListing;
-    }),
-  );
+    });
 }

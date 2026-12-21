@@ -13,6 +13,7 @@
 import { Timestamp } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "./types";
+import { coverOf, photosByListing } from "./photos";
 import type { ListingStatus, RejectionReason } from "./types";
 import type { Brand, Category, City } from "@/lib/constants";
 
@@ -108,20 +109,9 @@ export async function publicSeller(uid: string): Promise<PublicSeller | null> {
 
   if (!userSnap.exists) return null;
 
+  const livePhotos = await photosByListing(liveSnap.docs.map((doc) => doc.id));
   const listings = await Promise.all(
     liveSnap.docs.map(async (doc) => {
-      const photoSnap = await db
-        .collection(COLLECTIONS.photos)
-        .where("listing_id", "==", doc.id)
-        .get();
-      const photos = photoSnap.docs
-        .map((photo) => ({
-          url: photo.get("url") as string,
-          isCover: photo.get("is_cover") === true,
-          position: (photo.get("position") as number) ?? 0,
-        }))
-        .sort((a, b) => a.position - b.position);
-
       return {
         id: doc.id,
         title: (doc.get("title") as string) ?? "",
@@ -129,7 +119,7 @@ export async function publicSeller(uid: string): Promise<PublicSeller | null> {
         brandOther: (doc.get("brand_other") as string) ?? undefined,
         category: doc.get("category") as Category,
         askingPrice: (doc.get("asking_price") as number) ?? 0,
-        coverPhoto: (photos.find((p) => p.isCover) ?? photos[0])?.url ?? "",
+        coverPhoto: coverOf(livePhotos.get(doc.id)),
       };
     }),
   );
@@ -227,22 +217,11 @@ export async function mySellerData(uid: string): Promise<MySellerData | null> {
   // not a reason to show her an error page.
   if (!userSnap.exists) return null;
 
+  const photosOf = await photosByListing(listingSnap.docs.map((doc) => doc.id));
   const listings = await Promise.all(
     listingSnap.docs.map(async (doc) => {
       const data = doc.data();
-      const photoSnap = await db
-        .collection(COLLECTIONS.photos)
-        .where("listing_id", "==", doc.id)
-        .get();
-
-      const photos = photoSnap.docs
-        .map((photo) => ({
-          url: photo.get("url") as string,
-          isCover: photo.get("is_cover") === true,
-          position: (photo.get("position") as number) ?? 0,
-        }))
-        .sort((a, b) => a.position - b.position)
-        .map(({ url, isCover }) => ({ url, isCover }));
+      const photos = (photosOf.get(doc.id) ?? []).map(({ url, isCover }) => ({ url, isCover }));
 
       return {
         id: doc.id,

@@ -13,6 +13,7 @@
 import { Timestamp } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "./types";
+import { coverOf, photosByListing } from "./photos";
 import type { ListingStatus, RejectionReason } from "./types";
 import type { Brand, Category, City, ConditionValue, Material, Size } from "@/lib/constants";
 import type { SubmitPhoto } from "./listings";
@@ -75,21 +76,6 @@ function toIso(value: unknown): string {
   return value instanceof Timestamp ? value.toDate().toISOString() : new Date().toISOString();
 }
 
-async function coverFor(listingId: string): Promise<string> {
-  const snap = await adminDb()
-    .collection(COLLECTIONS.photos)
-    .where("listing_id", "==", listingId)
-    .get();
-  const photos = snap.docs
-    .map((photo) => ({
-      url: photo.get("url") as string,
-      isCover: photo.get("is_cover") === true,
-      position: (photo.get("position") as number) ?? 0,
-    }))
-    .sort((a, b) => a.position - b.position);
-  return (photos.find((photo) => photo.isCover) ?? photos[0])?.url ?? "";
-}
-
 export type ViewerResult =
   | { ok: true; listing: ListingDetail }
   | { ok: false; reason: "not_found" | "not_allowed" };
@@ -140,10 +126,10 @@ export async function getListingForViewer(
     .sort((a, b) => a.position - b.position)
     .map(({ url, isCover }) => ({ url, isCover }));
 
+  const others = otherSnap.docs.filter((other) => other.id !== id).slice(0, 8);
+  const otherPhotos = await photosByListing(others.map((other) => other.id));
   const sellerOtherLive = await Promise.all(
-    otherSnap.docs
-      .filter((other) => other.id !== id)
-      .slice(0, 8)
+    others
       .map(async (other) => ({
         id: other.id,
         title: (other.get("title") as string) ?? "",
@@ -151,7 +137,7 @@ export async function getListingForViewer(
         brandOther: (other.get("brand_other") as string) ?? undefined,
         category: other.get("category") as Category,
         askingPrice: (other.get("asking_price") as number) ?? 0,
-        coverPhoto: await coverFor(other.id),
+        coverPhoto: coverOf(otherPhotos.get(other.id)),
       })),
   );
 

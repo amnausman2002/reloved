@@ -10,6 +10,7 @@
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase/admin";
 import { COLLECTIONS } from "./types";
+import { photosByListing } from "./photos";
 import type { ListingStatus, ModerationActionType, RejectionReason } from "./types";
 
 /** One row in the queue: the listing, its cover, the seller, and her other
@@ -87,35 +88,44 @@ export async function pendingQueue(max = 50): Promise<QueueItem[]> {
     .limit(max)
     .get();
 
+  // Photos for every row in one or two queries, and each seller looked up
+  // once however many of her listings are waiting (review finding P1).
+  const sellerIds = [...new Set(snap.docs.map((doc) => doc.get("seller_id") as string))];
+  const [photosOf, sellerRows] = await Promise.all([
+    photosByListing(snap.docs.map((doc) => doc.id)),
+    Promise.all(
+      sellerIds.map((sellerId) =>
+        Promise.all([
+          db.collection(COLLECTIONS.users).doc(sellerId).get(),
+          db
+            .collection(COLLECTIONS.listings)
+            .where("seller_id", "==", sellerId)
+            .where("status", "==", "sold")
+            .count()
+            .get(),
+          db
+            .collection(COLLECTIONS.listings)
+            .where("seller_id", "==", sellerId)
+            .where("status", "==", "live")
+            .limit(5)
+            .get(),
+        ]),
+      ),
+    ),
+  ]);
+  const sellers = new Map(sellerIds.map((sellerId, i) => [sellerId, sellerRows[i]]));
+
   return Promise.all(
     snap.docs.map(async (doc) => {
       const listing = doc.data();
       const sellerId: string = listing.seller_id;
+      const [sellerSnap, soldSnap, liveSnap] = sellers.get(sellerId)!;
 
-      const [photoSnap, sellerSnap, soldSnap, liveSnap] = await Promise.all([
-        db.collection(COLLECTIONS.photos).where("listing_id", "==", doc.id).get(),
-        db.collection(COLLECTIONS.users).doc(sellerId).get(),
-        db
-          .collection(COLLECTIONS.listings)
-          .where("seller_id", "==", sellerId)
-          .where("status", "==", "sold")
-          .count()
-          .get(),
-        db
-          .collection(COLLECTIONS.listings)
-          .where("seller_id", "==", sellerId)
-          .where("status", "==", "live")
-          .limit(5)
-          .get(),
-      ]);
-
-      const photos = photoSnap.docs
-        .map((photo) => ({
-          url: photo.get("url") as string,
-          is_cover: photo.get("is_cover") === true,
-          position: (photo.get("position") as number) ?? 0,
-        }))
-        .sort((a, b) => a.position - b.position);
+      const photos = (photosOf.get(doc.id) ?? []).map(({ url, isCover, position }) => ({
+        url,
+        is_cover: isCover,
+        position,
+      }));
 
       return {
         id: doc.id,
